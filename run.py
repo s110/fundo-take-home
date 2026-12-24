@@ -122,8 +122,8 @@ def write(out, businesses, decisions, calls, ev, feats, manifest):
     metrics = {k: v for k, v in ev.items() if k not in ("final_wrong", "pattern_rows")}
     metrics.update(features=feats, **manifest)
     (out / "metrics.json").write_text(json.dumps(rounded(metrics), indent=1, sort_keys=True) + "\n")
-    (out / "report.md").write_text(report(businesses, ev, feats, manifest))
-    (out / "errors.md").write_text(errors_page(ev["final_wrong"]))
+    (out / "report.md").write_text(report(businesses, ev, feats, manifest), encoding="utf-8")
+    (out / "errors.md").write_text(errors_page(ev["final_wrong"]), encoding="utf-8")
 
 
 def offers(feats):
@@ -293,17 +293,17 @@ def run_all(offline):
     for provider in [INCUMBENT] + CANDIDATES:
         for split in SPLITS:
             results[(provider, split)] = run_one(provider, split, offline)
-    Path("runs/sensitivity.md").write_text(sensitivity_page())
+    Path("runs/sensitivity.md").write_text(sensitivity_page(), encoding="utf-8")
     Path("runs/gate").mkdir(exist_ok=True)
     verdicts = {}
     for c in CANDIDATES:
         status, text = gate.gate(f"runs/{INCUMBENT}/dev", f"runs/{c}/dev", f"runs/{INCUMBENT}/holdout",
                                  f"runs/{c}/holdout")
         verdicts[c] = status
-        Path(f"runs/gate/{c}_vs_{INCUMBENT}.md").write_text(text)
+        Path(f"runs/gate/{c}_vs_{INCUMBENT}.md").write_text(text, encoding="utf-8")
         print(f"gate {c} vs {INCUMBENT}: {status}")
-    Path("runs/summary.md").write_text(summary(results, verdicts))
-    Path("runs/repeats.md").write_text(repeats_page(offline))
+    Path("runs/summary.md").write_text(summary(results, verdicts), encoding="utf-8")
+    Path("runs/repeats.md").write_text(repeats_page(offline), encoding="utf-8")
 
 
 def summary(results, verdicts):
