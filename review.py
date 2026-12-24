@@ -9,6 +9,7 @@ the committed cache, so a private file never reaches the repository).
 """
 import argparse
 import json
+import sys
 from pathlib import Path
 
 from fundo import credit, engine, reviewer
@@ -17,13 +18,17 @@ from fundo.llm import LLM, PROVIDERS
 
 def load_plaid(path):
     """Read the file and fill the fields the pipeline needs, with a warning for each gap."""
-    plaid = json.loads(Path(path).read_text())
+    plaid = json.loads(Path(path).read_bytes())  # bytes: json finds the encoding, with or without a BOM
     txns = [t for t in plaid.get("transactions") or []
             if t.get("transaction_id") and isinstance(t.get("amount"), (int, float)) and t.get("date")]
     if not txns:
         raise SystemExit(f"no usable transactions in {path}")
     if len(txns) < len(plaid.get("transactions") or []):
         print("WARNING: skipped transactions with no transaction_id, amount or date")
+    unique = {t["transaction_id"]: t for t in txns}
+    if len(unique) < len(txns):  # joined pages can overlap; each copy would count again in the revenue and the offer
+        print(f"WARNING: skipped {len(txns) - len(unique)} repeated transactions (same transaction_id)")
+        txns = list(unique.values())
     total = plaid.get("total_transactions")
     if isinstance(total, int) and total > len(txns):
         print(f"WARNING: the file has {len(txns)} of {total} transactions; Plaid paginates. Fetch every page first.")
@@ -53,6 +58,7 @@ def main():
     ap.add_argument("--provider", choices=list(PROVIDERS), default="haiku")
     ap.add_argument("--offline", action="store_true")
     args = ap.parse_args()
+    sys.stdout.reconfigure(errors="replace")  # bank text and model reasons can hold characters the terminal lacks
 
     plaid = load_plaid(args.plaid_json)
     txns = plaid["transactions"]
