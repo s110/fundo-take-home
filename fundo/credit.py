@@ -8,7 +8,8 @@ from .taxonomy import HIGH_RISK, NONE, direction, is_revenue
 
 def business_days(start, end):
     d0, d1 = date.fromisoformat(start), date.fromisoformat(end)
-    return sum(1 for i in range((d1 - d0).days + 1) if (d0 + timedelta(days=i)).weekday() < 5)
+    weeks, rest = divmod((d1 - d0).days + 1, 7)
+    return 5 * weeks + sum((d0 + timedelta(days=i)).weekday() < 5 for i in range(rest))
 
 
 def history(txns):
@@ -87,17 +88,17 @@ def sensitivity(dataset, truth_labels, rates=(0.02, 0.05, 0.10), trials=200, see
     base = {b["business_id"]: features(txns, truth_labels, b) for b, txns in dataset}
     rows = []
     for kind in ERROR_KINDS:
+        eligible = {b["business_id"]: [t["transaction_id"] for t in txns
+                                       if _eligible(kind, t, truth_labels[t["transaction_id"]])] for b, txns in dataset}
         for rate in rates:
             d_offer, d_abs, flips, d_rev, d_nsf, d_hr, n_flipped = [], [], 0, [], [], [], 0
             for _ in range(trials):
                 for b, txns in dataset:
-                    labels = {t["transaction_id"]: truth_labels[t["transaction_id"]] for t in txns}
-                    for t in txns:
-                        lab = truth_labels[t["transaction_id"]]
-                        if _eligible(kind, t, lab) and rng.random() < rate:
-                            labels[t["transaction_id"]] = {**lab, **_FLIP[kind]}
-                            n_flipped += 1
-                    f, f0 = features(txns, labels, b), base[b["business_id"]]
+                    flipped = {tid: {**truth_labels[tid], **_FLIP[kind]} for tid in eligible[b["business_id"]]
+                               if rng.random() < rate}
+                    n_flipped += len(flipped)
+                    f0 = base[b["business_id"]]
+                    f = features(txns, {**truth_labels, **flipped}, b) if flipped else f0
                     d_offer.append(f["offer"] - f0["offer"])
                     d_abs.append(abs(f["offer"] - f0["offer"]))
                     d_rev.append(f["avg_monthly_revenue"] - f0["avg_monthly_revenue"])

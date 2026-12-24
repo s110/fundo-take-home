@@ -68,15 +68,16 @@ def p95(xs):
 
 def headline(rows, n_apps):
     """Q1, Q2, U1, U2, L1, C1 from pattern rows. The gate calls this on every bootstrap resample."""
-    s = lambda k: sum(r[k] for r in rows)
-    usd = s("usd") + s("queued") * UNDERWRITER_MIN_PER_PATTERN * UNDERWRITER_USD_PER_MIN
-    return {"Q1_gross_revenue_error_pp": 100 * s("rev_wrong_final") / s("rev_true") if s("rev_true") else 0.0,
-            "Q1_legacy_pp": 100 * s("rev_wrong_legacy") / s("rev_true") if s("rev_true") else 0.0,
-            "Q2_risk_label_recall_pp": 100 * s("risk_ok_final") / s("risk_true") if s("risk_true") else 100.0,
-            "Q2_legacy_pp": 100 * s("risk_ok_legacy") / s("risk_true") if s("risk_true") else 100.0,
-            "U1_false_flags_per_app": s("false_flag") / n_apps, "U2_queue_per_app": s("queued") / n_apps,
+    s = lambda k: sum([r[k] for r in rows])
+    rev_true, risk_true, queued, model_usd = s("rev_true"), s("risk_true"), s("queued"), s("usd")
+    usd = model_usd + queued * UNDERWRITER_MIN_PER_PATTERN * UNDERWRITER_USD_PER_MIN
+    return {"Q1_gross_revenue_error_pp": 100 * s("rev_wrong_final") / rev_true if rev_true else 0.0,
+            "Q1_legacy_pp": 100 * s("rev_wrong_legacy") / rev_true if rev_true else 0.0,
+            "Q2_risk_label_recall_pp": 100 * s("risk_ok_final") / risk_true if risk_true else 100.0,
+            "Q2_legacy_pp": 100 * s("risk_ok_legacy") / risk_true if risk_true else 100.0,
+            "U1_false_flags_per_app": s("false_flag") / n_apps, "U2_queue_per_app": queued / n_apps,
             "L1_p95_latency_s": p95([r["latency_s"] for r in rows if r["calls"]]),
-            "C1_cost_per_app_usd": usd / n_apps, "model_usd_per_app": s("usd") / n_apps}
+            "C1_cost_per_app_usd": usd / n_apps, "model_usd_per_app": model_usd / n_apps}
 
 
 def evaluate(decisions, calls, gt, businesses):
