@@ -16,6 +16,7 @@ not enforce the schema, so validate() and the retry in reviewer.py do that work.
 dollars; the price below is the peak-hour list price (off-peak is half), so the cost figures are an upper bound.
 """
 import hashlib
+import http.client
 import json
 import os
 import subprocess
@@ -45,6 +46,17 @@ class ProviderError(Exception):
     pass
 
 
+def read_cache(path):
+    """{key: record}. A process killed during an append leaves a last line with no newline: that line is removed
+    from the file, so it costs one more call and not the whole cache. Any other bad line is still an error."""
+    data = path.read_bytes() if path.exists() else b""
+    end = data.rfind(b"\n") + 1
+    if end < len(data):
+        print(f"WARNING: {path} ends in an unfinished record; removed it")
+        os.truncate(path, end)
+    return {rec["key"]: rec for rec in map(json.loads, data[:end].splitlines())}
+
+
 class LLM:
     def __init__(self, provider, offline=False, timeout=180, cache_path=CACHE_PATH, sample=0):
         """cache_path: review.py passes its own file, so replies about a user's file stay out of the committed cache.
@@ -55,8 +67,7 @@ class LLM:
         self.lock = threading.Lock()
         self.cache_path = Path(cache_path)
         if self.cache_path not in _CACHES:
-            lines = self.cache_path.read_text().splitlines() if self.cache_path.exists() else []
-            _CACHES[self.cache_path] = {rec["key"]: rec for rec in map(json.loads, lines)}
+            _CACHES[self.cache_path] = read_cache(self.cache_path)
         self.cache = _CACHES[self.cache_path]
 
     def key(self, messages, schema):
@@ -77,8 +88,12 @@ class LLM:
         try:
             call = self._deepseek if self.provider.startswith("deepseek") else self._claude_cli
             content, served, tin, tout, usd, seconds = call(messages, schema)
-        except (OSError, subprocess.SubprocessError, KeyError, ValueError, TypeError, AttributeError) as e:
-            # OSError: no CLI or a timeout; the others: a reply whose JSON does not have the expected shape
+            if not isinstance(content, str):  # DeepSeek can send "content": null; it must not enter the cache
+                raise TypeError("the reply has no text")
+        except (OSError, http.client.HTTPException, subprocess.SubprocessError, KeyError, ValueError, TypeError,
+                AttributeError) as e:
+            # OSError: no CLI or a timeout; HTTPException: the connection closed in the middle of a reply;
+            # the others: a reply whose JSON does not have the expected shape
             raise ProviderError(f"{type(e).__name__}: {e}") from e
         rec = {"key": k, "provider": self.provider, "model": self.model, "served_model": served,
                "content": content, "tokens_in": tin, "tokens_out": tout, "usd": round(usd, 6),
@@ -92,11 +107,14 @@ class LLM:
 
     def _deepseek(self, messages, schema):
         """schema is not sent: JSON mode takes no schema. It is still in the cache key, like for Claude."""
+        api_key = os.environ["DEEPSEEK_API_KEY"].strip()
+        if api_key.split() != [api_key]:  # http.client would quote the key in its error, and the error goes to runs/
+            raise ProviderError("DEEPSEEK_API_KEY is empty or has whitespace inside")
         thinking = "enabled" if PROVIDERS[self.provider]["thinking"] else "disabled"
         body = {"model": self.model, "messages": messages, "response_format": {"type": "json_object"},
                 "thinking": {"type": thinking}, "max_tokens": 4000}
         req = urllib.request.Request(DEEPSEEK_URL, data=json.dumps(body).encode(), headers={
-            "Authorization": "Bearer " + os.environ["DEEPSEEK_API_KEY"], "Content-Type": "application/json"})
+            "Authorization": "Bearer " + api_key, "Content-Type": "application/json"})
         start = time.monotonic()
         with urllib.request.urlopen(req, timeout=self.timeout) as resp:
             d = json.loads(resp.read())
@@ -118,7 +136,8 @@ class LLM:
             cmd.insert(1, "--bare")
         # An empty working directory, so no project file (CLAUDE.md, settings) reaches the model.
         with tempfile.TemporaryDirectory() as empty:
-            p = subprocess.run(cmd, input=prompt, capture_output=True, text=True, cwd=empty, timeout=self.timeout)
+            p = subprocess.run(cmd, input=prompt, capture_output=True, encoding="utf-8", cwd=empty,
+                               timeout=self.timeout)
         if p.returncode != 0:
             raise ProviderError(f"claude exited {p.returncode}: {p.stderr.strip()[:200]}")
         d = json.loads(p.stdout)

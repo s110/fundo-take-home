@@ -149,5 +149,6 @@ if __name__ == "__main__":
     if len(sys.argv) not in (3, 5):
         raise SystemExit(__doc__)
     result, report = gate(*sys.argv[1:])
+    sys.stdout.reconfigure(errors="replace")  # a terminal or pipe that is not UTF-8 has no "≤"
     print(report)
     sys.exit(0 if result in ("MERGE", "PROMOTE") else 1)

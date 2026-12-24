@@ -41,8 +41,8 @@ INJECTION_RE = re.compile(
 # Personal data that a description can carry and the model does not need.
 PII_RE = [(re.compile(r"[\w.+-]+@[\w-]+\.[\w.]+"), "[EMAIL]"),
           (re.compile(r"\b\d{3}-\d{2}-\d{4}\b"), "[SSN]"),
-          (re.compile(r"\(?\b\d{3}\)?[-. ]\d{3}[-. ]\d{4}\b"), "[PHONE]"),
-          (re.compile(r"\b\d{13,19}\b"), "[NUMBER]")]
+          (re.compile(r"(?:\(\d{3}\)|\(?\b\d{3}\)?[-. ])\d{3}[-. ]\d{4}\b"), "[PHONE]"),
+          (re.compile(r"\b\d{13,19}\b|\b\d{4}([- ])\d{4}\1\d{4}\1\d{4}\b"), "[NUMBER]")]
 
 GROUP_DOC = """\
 none                  ordinary operating transaction: sales and customer payments by any channel (ACH, wire,
