@@ -90,6 +90,8 @@ class LLM:
             content, served, tin, tout, usd, seconds = call(messages, schema)
             if not isinstance(content, str):  # DeepSeek can send "content": null; it must not enter the cache
                 raise TypeError("the reply has no text")
+        except subprocess.TimeoutExpired as e:  # its text quotes the whole command, prompt included
+            raise ProviderError(f"no reply in {self.timeout} s") from e
         except (OSError, http.client.HTTPException, subprocess.SubprocessError, KeyError, ValueError, TypeError,
                 AttributeError) as e:
             # OSError: no CLI or a timeout; HTTPException: the connection closed in the middle of a reply;
@@ -139,7 +141,11 @@ class LLM:
             p = subprocess.run(cmd, input=prompt, capture_output=True, encoding="utf-8", cwd=empty,
                                timeout=self.timeout)
         if p.returncode != 0:
-            raise ProviderError(f"claude exited {p.returncode}: {p.stderr.strip()[:200]}")
+            try:  # with --output-format json the reason (not logged in, rate limit) is in stdout and stderr is empty
+                why = json.loads(p.stdout)["result"]
+            except (ValueError, KeyError, TypeError):
+                why = None
+            raise ProviderError(f"claude exited {p.returncode}: {str(why or p.stderr or p.stdout).strip()[:200]}")
         d = json.loads(p.stdout)
         if d.get("is_error"):
             raise ProviderError(f"claude error: {str(d.get('result'))[:200]}")
