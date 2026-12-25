@@ -283,8 +283,8 @@ def raises_offer(dirn, old, new):
 
 def decide(dirn, legacy, reply, code_saw_instructions):
     """Returns keep | apply | apply_and_review | human_review | unreviewed."""
-    if reply is None:
-        return "unreviewed"
+    if reply is None:  # the keyword label stays; text that talks to the reviewer still goes to a person
+        return "human_review" if code_saw_instructions else "unreviewed"
     changed = (reply["group"], reply["is_business"]) != (legacy["group"], legacy["is_business"])
     if dirn == "debit" and reply["group"] == legacy["group"]:
         changed = False  # only the business flag of a debit moves: no feature reads it, so nobody needs to see it

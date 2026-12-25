@@ -20,7 +20,7 @@ It takes about 20 seconds. It writes the data, runs the keyword engine and the r
 on both splits, scores them, computes the credit features and offers, runs the mislabel simulation and
 the release gate. Every model reply comes from `cache/llm_responses.jsonl`. With `--offline`, a prompt
 that is not in the cache acts like a provider outage: the keyword label stays, and the pattern is marked
-`unreviewed`.
+`unreviewed`, or `human_review` when its text addresses the reviewer.
 
 ## 2. Run with the model
 

@@ -104,8 +104,14 @@ def main():
             print(f"  {n:>3} x {status}")
     for pid, rs in sorted(shown.items()):
         r, s = rs[0], rs[0]["suggestion"]
-        print(f"\n{r['action']:<16} {len(rs):>3} txns  {r['legacy']['group']} -> {s['group']} "
-              f"(business={s['is_business']}, confidence {s['confidence']})\n  {r['description'][:100]}\n  {s['reason']}")
+        if s:
+            change = f"-> {s['group']} (business={s['is_business']}, confidence {s['confidence']})"
+            reason = s["reason"]
+        else:
+            change = "(keyword label kept)"
+            reason = f"The text addresses the reviewer, and there is no valid model reply: {r['status']}"
+        print(f"\n{r['action']:<16} {len(rs):>3} txns  {r['legacy']['group']} {change}\n"
+              f"  {r['description'][:100]}\n  {reason}")
     for name in ("legacy", "final"):
         labels = {tid: {"group": r[name]["group"], "is_business": r[name]["is_business"]} for tid, r in decisions.items()}
         f = credit.features(txns, labels, biz)
