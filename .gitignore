@@ -2,5 +2,8 @@ __pycache__/
 *.pyc
 .env
 .DS_Store
+# review.py writes these next to its input: bank text and model replies
+*.review.jsonl
+*.cache.jsonl
 # private notes, not part of the submission yet
 .private/

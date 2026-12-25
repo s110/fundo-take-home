@@ -4,8 +4,8 @@
   python3 run.py --provider haiku --split dev       # one run; cache misses call the model
   python3 run.py --provider sonnet --split holdout --offline
 
-Each run writes runs/<provider>/<split>/. --all (the default with --offline and no --provider) also writes
-runs/summary.md, runs/sensitivity.md and one gate report per candidate in runs/gate/.
+Each run writes runs/<provider>/<split>/. Without --provider it does every run, and it also writes runs/summary.md,
+runs/sensitivity.md, runs/repeats.md and one gate report per candidate in runs/gate/.
 """
 import argparse
 import hashlib
@@ -98,8 +98,8 @@ def run_one(provider, split, offline, out_root="runs"):
     manifest = {  # what a replay needs to rebuild every decision of this run
         "run": {"provider": provider, "model": llm.model, "split": split,
                 "served_models": sorted({c["served_model"] for c in calls})},
-        "inputs_sha": {b["business_id"]: sha(Path(f"data/{split}/plaid/{b['business_id']}.json").read_bytes())
-                       for b in businesses},
+        "inputs_sha": {b["business_id"]: sha(Path(f"data/{split}/plaid/{b['business_id']}.json").read_text().encode())
+                       for b in businesses},  # as text: Windows writes the file with CRLF
         "keyword_engine_sha": sha([engine.KEYWORDS, engine.PRECEDENCE, engine.PERSONAL]),
         "prompt_sha": sha(reviewer.SYSTEM), "schema_sha": sha(reviewer.SCHEMA), "policy": reviewer.POLICY,
         "cache_entries_used": len(used), "replies_sha": sha([[k, llm.cache[k]["content"]] for k in used]),

@@ -23,4 +23,13 @@ jobs:
         if: github.event_name == 'pull_request'
         run: |
           git worktree add ../base "origin/${{ github.base_ref }}"
-          cd ../base && python3 gate.py runs/haiku/dev "$GITHUB_WORKSPACE/runs/haiku/dev"
+          pr="$GITHUB_WORKSPACE"
+          b=$(python3 -c 'import run; print(run.INCUMBENT)')
+          cd ../base
+          a=$(python3 -c 'import run; print(run.INCUMBENT)')
+          if [ "$a" = "$b" ]; then
+            python3 gate.py "runs/$a/dev" "$pr/runs/$b/dev"
+          else  # another incumbent is a change of model: it needs PROMOTE, and MERGE also exits 0
+            python3 gate.py "runs/$a/dev" "$pr/runs/$b/dev" "runs/$a/holdout" "$pr/runs/$b/holdout" | tee ../gate.md
+            grep -q '^\*\*PROMOTE' ../gate.md
+          fi

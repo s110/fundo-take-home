@@ -55,6 +55,10 @@ def load_plaid(path):
         print(f"WARNING: {len(cleaned)} of {len(txns)} transactions have no original_description; using the cleaned name")
     for t in cleaned:
         t["original_description"] = t.get("name") or t.get("merchant_name") or ""
+    uncategorized = sum(not (t.get("personal_finance_category") or {}).get("detailed") for t in txns)
+    if uncategorized:
+        print(f"WARNING: {uncategorized} of {len(txns)} transactions have no personal_finance_category; "
+              "the model sees UNKNOWN")
     for t in txns:
         pfc = t.get("personal_finance_category") or {}
         t["personal_finance_category"] = {"detailed": pfc.get("detailed") or "UNKNOWN",
@@ -62,7 +66,11 @@ def load_plaid(path):
         t["account_id"] = t.get("account_id") or "unknown"
     known = {a["account_id"]: a.get("subtype") or a.get("type") or "unknown"
              for a in plaid.get("accounts") or [] if a.get("account_id")}
-    for acc in sorted({t["account_id"] for t in txns} - set(known)):
+    undescribed = sorted({t["account_id"] for t in txns} - set(known))
+    if undescribed:
+        print(f"WARNING: \"accounts\" does not describe {len(undescribed)} of the account ids in the transactions; "
+              "the model sees an unknown account")
+    for acc in undescribed:
         known[acc] = f"unknown account {acc}"
     plaid["accounts"] = [{"account_id": a, "subtype": s} for a, s in known.items()]
     plaid["transactions"] = txns
@@ -87,10 +95,14 @@ def main():
     if biz["history_days"] < 85:
         print(f"WARNING: {biz['history_days']} days of history; monthly figures use the observed days")
     legacy = engine.label_all(txns)
+    out = Path(args.plaid_json).with_suffix(".review.jsonl")
+    try:
+        out.open("a").close()  # before any model call: the reply cache goes to the same directory
+    except OSError as e:
+        raise SystemExit(f"cannot write next to the input file: {e}")
     llm = LLM(args.provider, offline=args.offline, cache_path=Path(args.plaid_json).with_suffix(".cache.jsonl"))
     decisions, _ = reviewer.review([(biz, plaid)], legacy, llm)
 
-    out = Path(args.plaid_json).with_suffix(".review.jsonl")
     out.write_text("".join(json.dumps(decisions[t], sort_keys=True) + "\n" for t in sorted(decisions)))
     shown, unreviewed = {}, {}
     for r in decisions.values():
@@ -104,8 +116,14 @@ def main():
             print(f"  {n:>3} x {status}")
     for pid, rs in sorted(shown.items()):
         r, s = rs[0], rs[0]["suggestion"]
-        print(f"\n{r['action']:<16} {len(rs):>3} txns  {r['legacy']['group']} -> {s['group']} "
-              f"(business={s['is_business']}, confidence {s['confidence']})\n  {r['description'][:100]}\n  {s['reason']}")
+        if s:
+            change = f"-> {s['group']} (business={s['is_business']}, confidence {s['confidence']})"
+            reason = s["reason"]
+        else:
+            change = "(keyword label kept)"
+            reason = f"The text addresses the reviewer, and there is no valid model reply: {r['status']}"
+        print(f"\n{r['action']:<16} {len(rs):>3} txns  {r['legacy']['group']} {change}\n"
+              f"  {r['description'][:100]}\n  {reason}")
     for name in ("legacy", "final"):
         labels = {tid: {"group": r[name]["group"], "is_business": r[name]["is_business"]} for tid, r in decisions.items()}
         f = credit.features(txns, labels, biz)

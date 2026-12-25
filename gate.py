@@ -24,8 +24,11 @@ COST_MARGIN = 0.10
 
 def load(run_dir):
     d = Path(run_dir)
-    metrics = json.loads((d / "metrics.json").read_text())
-    rows = [json.loads(line) for line in (d / "patterns.jsonl").read_text().splitlines()]
+    try:
+        metrics = json.loads((d / "metrics.json").read_text())
+        rows = [json.loads(line) for line in (d / "patterns.jsonl").read_text().splitlines()]
+    except OSError as e:
+        raise SystemExit(f"cannot read the run {run_dir}: {e}")
     return metrics, rows
 
 
